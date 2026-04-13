@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 英語發音練習</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 20px auto; text-align: center; background: #f4f7f6; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        select, button { padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 5px; border: 1px solid #ccc; margin: 5px; }
+        button { background-color: #4CAF50; color: white; border: none; }
+        button:disabled { background-color: #ccc; }
+        #sentence-display { font-size: 24px; margin: 20px 0; min-height: 40px; line-height: 1.5; }
+        .word { display: inline-block; margin-right: 8px; transition: color 0.3s; }
+        .correct { color: #2ecc71; font-weight: bold; }
+        .wrong { color: #e74c3c; text-decoration: underline; }
+        .status { font-style: italic; color: #666; }
+    </style>
+</head>
+<body>
+
+    <h2>🎯 AI 英語口說挑戰</h2>
+    
+    <div class="card">
+        <label>選擇練習主題：</label>
+        <select id="topic-select">
+            <option value="旅遊購物">旅遊購物</option>
+            <option value="商務英文">商務英文</option>
+            <option value="餐廳訂位">餐廳訂位</option>
+            <option value="日常寒暄">日常寒暄</option>
+            <option value="機場通關">機場通關</option>
+            <option value="面試英文">面試英文</option>
+            <option value="看醫生">看醫生</option>
+            <option value="情緒表達">情緒表達</option>
+            <option value="科技與生活">科技與生活</option>
+            <option value="自我介紹">自我介紹</option>
+        </select>
+        <button onclick="loadQuestions()" id="btn-load">開始出題</button>
+    </div>
+
+    <div class="card" id="practice-area" style="display:none;">
+        <p>題目 <span id="current-index">1</span> / 5 (難度: <span id="difficulty">⭐</span>)</p>
+        <div id="sentence-display">點擊出題開始練習</div>
+        
+        <button onclick="playTTS()">🔊 聽示範</button>
+        <button onclick="startASR()" id="btn-mic">🎤 開始跟讀</button>
+        <p class="status" id="status-text">準備就緒</p>
+        
+        <button onclick="nextQuestion()" id="btn-next" style="background:#3498db; display:none;">下一題</button>
+    </div>
+
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbzykuL67vUfNvmHgZmr0GbfIX31ecBQKBfITK_sQCz0roGV0oKY2m91nk_d9v740A-w/exec"; // ⚠️ 請在此處輸入你的 GAS 網址
+        let questions = [];
+        let currentIndex = 0;
+
+        // 1. 從 GAS 取得題目
+        async function loadQuestions() {
+            const topic = document.getElementById('topic-select').value;
+            const btn = document.getElementById('btn-load');
+            btn.disabled = true;
+            btn.innerText = "出題中...";
+            
+            try {
+                const response = await fetch(`${GAS_URL}?topic=${encodeURIComponent(topic)}`);
+                questions = await response.json();
+                currentIndex = 0;
+                showQuestion();
+                document.getElementById('practice-area').style.display = 'block';
+            } catch (e) {
+                alert("讀取失敗，請檢查 GAS 網址與 API Key");
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "開始出題";
+            }
+        }
+
+        // 2. 顯示題目
+        function showQuestion() {
+            const display = document.getElementById('sentence-display');
+            const sentence = questions[currentIndex];
+            display.innerHTML = sentence.split(' ').map(word => `<span class="word">${word}</span>`).join('');
+            document.getElementById('current-index').innerText = currentIndex + 1;
+            document.getElementById('difficulty').innerText = "⭐".repeat(currentIndex + 1);
+            document.getElementById('status-text').innerText = "請先聽示範或直接錄音";
+            document.getElementById('btn-next').style.display = 'none';
+        }
+
+        // 3. TTS 電腦示範發音
+        function playTTS() {
+            const msg = new SpeechSynthesisUtterance(questions[currentIndex]);
+            msg.lang = 'en-US';
+            msg.rate = 0.9;
+            window.speechSynthesis.speak(msg);
+        }
+
+        // 4. ASR 語音辨識與比對
+        function startASR() {
+            const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+            recognition.lang = 'en-US';
+            
+            const btnMic = document.getElementById('btn-mic');
+            const statusText = document.getElementById('status-text');
+
+            recognition.onstart = () => {
+                btnMic.innerText = "🛑 正在聆聽...";
+                statusText.innerText = "說話中...";
+            };
+
+            recognition.onresult = (event) => {
+                const userSpeech = event.results[0][0].transcript.toLowerCase().replace(/[.,!?;]/g, "");
+                const targetWords = questions[currentIndex].toLowerCase().replace(/[.,!?;]/g, "").split(' ');
+                const userWords = userSpeech.split(' ');
+                
+                const spans = document.querySelectorAll('.word');
+                spans.forEach((span, i) => {
+                    const cleanWord = span.innerText.toLowerCase().replace(/[.,!?;]/g, "");
+                    // 簡單判定：只要該單字出現在使用者的語音紀錄中即算正確
+                    if (userWords.includes(cleanWord)) {
+                        span.className = 'word correct';
+                    } else {
+                        span.className = 'word wrong';
+                    }
+                });
+
+                statusText.innerText = `辨識結果: "${userSpeech}"`;
+                document.getElementById('btn-next').style.display = 'inline-block';
+            };
+
+            recognition.onend = () => {
+                btnMic.innerText = "🎤 開始跟讀";
+            };
+
+            recognition.start();
+        }
+
+        function nextQuestion() {
+            if (currentIndex < questions.length - 1) {
+                currentIndex++;
+                showQuestion();
+            } else {
+                alert("恭喜完成本主題所有練習！");
+                document.getElementById('practice-area').style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
